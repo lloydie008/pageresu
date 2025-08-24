@@ -1,0 +1,198 @@
+{% extends "base.html" %}
+
+{% block title %}Judge Dashboard{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h1>
+        <i data-feather="home" class="me-2"></i>Judge Dashboard
+    </h1>
+    <div class="text-muted">
+        Welcome, {{ current_user.username }}
+    </div>
+</div>
+
+<!-- Scoring Mode Toggle -->
+<div class="card mb-4">
+    <div class="card-body">
+        <h6 class="card-title">Scoring Mode</h6>
+        <div class="btn-group" role="group">
+            <input type="radio" class="btn-check" name="scoringMode" id="byCategoryMode" checked>
+            <label class="btn btn-outline-primary" for="byCategoryMode">
+                <i data-feather="grid" class="me-2"></i>By Category
+            </label>
+            
+            <input type="radio" class="btn-check" name="scoringMode" id="byContestantMode">
+            <label class="btn btn-outline-primary" for="byContestantMode">
+                <i data-feather="user" class="me-2"></i>By Contestant
+            </label>
+        </div>
+        <div class="form-text mt-2">
+            <strong>By Category:</strong> Score all contestants in one category at once.<br>
+            <strong>By Contestant:</strong> Score one contestant across all categories.
+        </div>
+    </div>
+</div>
+
+<!-- Available Rounds/Categories -->
+{% if active_round_categories %}
+<div class="card">
+    <div class="card-header">
+        <h5 class="mb-0">Available for Scoring</h5>
+    </div>
+    <div class="card-body">
+        <div class="row" id="categoryView">
+            {% for round_category in active_round_categories %}
+            <div class="col-md-6 mb-3">
+                <div class="card">
+                    <div class="card-body">
+                        <h6 class="card-title">{{ round_category.category.name }}</h6>
+                        <p class="card-text text-muted mb-2">
+                            {{ round_category.round.name }} - Weight: {{ "%.1f"|format(round_category.category.weight * 100) }}%
+                        </p>
+                        {% if round_category.category.criteria %}
+                        <p class="card-text"><small>{{ round_category.category.criteria[:100] }}{% if round_category.category.criteria|length > 100 %}...{% endif %}</small></p>
+                        {% endif %}
+                        
+                        <!-- Show scoring progress -->
+                        {% set total_contestants = round_category.round.round_participations|length %}
+                        {% set scored_contestants = judge_scores|selectattr('round_category_id', 'equalto', round_category.id)|selectattr('is_submitted')|list|length %}
+                        
+                        <div class="d-flex justify-content-between align-items-center">
+                            <small class="text-muted">
+                                {{ scored_contestants }}/{{ total_contestants }} scored
+                            </small>
+                            <a href="{{ url_for('judge.score_by_category', round_category_id=round_category.id) }}" class="btn btn-primary btn-sm">
+                                <i data-feather="edit" class="me-1"></i>Score Category
+                            </a>
+                        </div>
+                        
+                        <!-- Progress bar -->
+                        <div class="progress mt-2" style="height: 4px;">
+                            <div class="progress-bar" style="width: {{ (scored_contestants / total_contestants * 100) if total_contestants > 0 else 0 }}%"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        
+        <!-- Contestant View (hidden by default) -->
+        <div id="contestantView" style="display: none;">
+            <p class="text-muted mb-3">Select a contestant to score across all categories:</p>
+            {% set all_contestants = [] %}
+            {% for round_category in active_round_categories %}
+                {% for participation in round_category.round.round_participations %}
+                    {% if participation.contestant not in all_contestants %}
+                        {% set _ = all_contestants.append(participation.contestant) %}
+                    {% endif %}
+                {% endfor %}
+            {% endfor %}
+            
+            <div class="row">
+                {% for contestant in all_contestants|sort(attribute='division.name') %}
+                <div class="col-md-4 mb-3">
+                    <div class="card">
+                        <div class="card-body">
+                            <h6 class="card-title">{{ contestant.division.name }} #{{ contestant.number }}</h6>
+                            <p class="card-text">{{ contestant.name }}</p>
+                            
+                            <!-- Show scoring progress for this contestant -->
+                            {% set total_categories = active_round_categories|length %}
+                            {% set scored_categories = judge_scores|selectattr('contestant_id', 'equalto', contestant.id)|selectattr('is_submitted')|list|length %}
+                            
+                            <div class="d-flex justify-content-between align-items-center">
+                                <small class="text-muted">
+                                    {{ scored_categories }}/{{ total_categories }} categories scored
+                                </small>
+                                <a href="{{ url_for('judge.score_by_contestant', contestant_id=contestant.id) }}" class="btn btn-primary btn-sm">
+                                    <i data-feather="edit" class="me-1"></i>Score Contestant
+                                </a>
+                            </div>
+                            
+                            <!-- Progress bar -->
+                            <div class="progress mt-2" style="height: 4px;">
+                                <div class="progress-bar" style="width: {{ (scored_categories / total_categories * 100) if total_categories > 0 else 0 }}%"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+{% else %}
+<div class="card">
+    <div class="card-body text-center py-5">
+        <i data-feather="clock" style="width: 48px; height: 48px;" class="text-muted mb-3"></i>
+        <h5 class="text-muted">No scoring available</h5>
+        <p class="text-muted">There are currently no active rounds or categories available for scoring. Please check back later or contact the administrator.</p>
+    </div>
+</div>
+{% endif %}
+
+<!-- Scoring Summary -->
+{% if judge_scores %}
+<div class="card mt-4">
+    <div class="card-header">
+        <h5 class="mb-0">Your Scoring Summary</h5>
+    </div>
+    <div class="card-body">
+        <div class="row">
+            <div class="col-md-3">
+                <div class="text-center">
+                    <h3 class="text-primary">{{ judge_scores|selectattr('is_submitted')|list|length }}</h3>
+                    <p class="text-muted mb-0">Total Scores Submitted</p>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="text-center">
+                    <h3 class="text-warning">{{ judge_scores|rejectattr('is_submitted')|list|length }}</h3>
+                    <p class="text-muted mb-0">Drafts Saved</p>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="text-center">
+                    {% if judge_scores|selectattr('is_submitted')|list %}
+                    {% set latest_score = judge_scores|selectattr('is_submitted')|sort(attribute='submitted_at')|last %}
+                    <h6>Last Submission</h6>
+                    <p class="text-muted mb-0">{{ latest_score.submitted_at.strftime('%H:%M on %Y-%m-%d') }}</p>
+                    {% else %}
+                    <h6>No submissions yet</h6>
+                    <p class="text-muted mb-0">Start scoring to see your progress</p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const byCategoryMode = document.getElementById('byCategoryMode');
+    const byContestantMode = document.getElementById('byContestantMode');
+    const categoryView = document.getElementById('categoryView');
+    const contestantView = document.getElementById('contestantView');
+    
+    function toggleView() {
+        if (byCategoryMode.checked) {
+            categoryView.style.display = 'block';
+            contestantView.style.display = 'none';
+        } else {
+            categoryView.style.display = 'none';
+            contestantView.style.display = 'block';
+        }
+    }
+    
+    byCategoryMode.addEventListener('change', toggleView);
+    byContestantMode.addEventListener('change', toggleView);
+    
+    // Initialize view
+    toggleView();
+});
+</script>
+{% endblock %}
